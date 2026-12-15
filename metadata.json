@@ -1,0 +1,6 @@
+{
+  "name": "PronoRizk — Échantillonneur de Matchs",
+  "description": "Application PWA pour saisir des matchs avec plusieurs pronostics et générer des échantillons aléatoires intelligents sans doublons.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
