@@ -251,13 +251,16 @@ export const SamplePanel: React.FC<SamplePanelProps> = ({
                             </span>
                             {isExpanded && item.availablePronos.length > 1 && (
                               <span className="mt-1 block text-[11px] text-[#475569] dark:text-[#94A3B8]">
-                                Pronostics saisis : {item.availablePronos.join(' · ')}
+                                Pronostics saisis :{' '}
+                                <span className="font-bold text-[#3c7629]">
+                                  {item.availablePronos.join(' · ')}
+                                </span>
                               </span>
                             )}
                           </div>
                         </div>
 
-                        <span className="font-mono-tabular text-sm sm:text-[15px] font-bold text-[#3c7629] whitespace-nowrap shrink-0 self-center">
+                        <span className="tabular-nums text-[15px] sm:text-base font-extrabold text-[#3c7629] whitespace-nowrap shrink-0 self-center">
                           {item.prono}
                         </span>
                       </button>
