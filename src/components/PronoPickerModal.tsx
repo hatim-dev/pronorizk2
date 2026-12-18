@@ -4,10 +4,15 @@ import {
   CORNER_PRONOSTICS,
   CornerPronosticBase,
   formatCornerProno,
+  formatTeamGoalProno,
   isPendingCornerProno,
+  isPendingTeamGoalProno,
   parseCornerProno,
+  parseTeamGoalProno,
   PRONO_GROUPS,
   Pronostic,
+  TEAM_GOAL_PRONOSTICS,
+  TeamGoalPronosticBase,
 } from '../utils/sampler';
 
 interface PronoPickerModalProps {
@@ -17,6 +22,8 @@ interface PronoPickerModalProps {
   onToggleStandardProno: (prono: Pronostic) => void;
   onToggleCornerBase: (base: CornerPronosticBase) => void;
   onUpdateCornerCount: (base: CornerPronosticBase, count: string) => void;
+  onToggleTeamGoalBase: (base: TeamGoalPronosticBase) => void;
+  onUpdateTeamGoalCount: (base: TeamGoalPronosticBase, count: string) => void;
   onClearPronos: () => void;
   onClose: () => void;
 }
@@ -28,15 +35,20 @@ export const PronoPickerModal: React.FC<PronoPickerModalProps> = ({
   onToggleStandardProno,
   onToggleCornerBase,
   onUpdateCornerCount,
+  onToggleTeamGoalBase,
+  onUpdateTeamGoalCount,
   onClearPronos,
   onClose,
 }) => {
-  const [cornerWarning, setCornerWarning] = useState<string | null>(null);
+  const [countWarning, setCountWarning] = useState<string | null>(null);
   const cornerInputRefs = useRef<Partial<Record<CornerPronosticBase, HTMLInputElement | null>>>({});
+  const teamGoalInputRefs = useRef<
+    Partial<Record<TeamGoalPronosticBase, HTMLInputElement | null>>
+  >({});
 
   useEffect(() => {
     if (!isOpen) {
-      setCornerWarning(null);
+      setCountWarning(null);
       return;
     }
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -53,20 +65,37 @@ export const PronoPickerModal: React.FC<PronoPickerModalProps> = ({
   const selectedSet = new Set(selectedPronos);
 
   const activeCorners = new Map<CornerPronosticBase, { raw: string; count: string }>();
+  const activeTeamGoals = new Map<TeamGoalPronosticBase, { raw: string; count: string }>();
   for (const p of selectedPronos) {
-    const parsed = parseCornerProno(p);
-    if (parsed) {
-      activeCorners.set(parsed.base, { raw: p, count: parsed.count });
+    const parsedCorner = parseCornerProno(p);
+    if (parsedCorner) {
+      activeCorners.set(parsedCorner.base, { raw: p, count: parsedCorner.count });
+      continue;
+    }
+    const parsedTeamGoal = parseTeamGoalProno(p);
+    if (parsedTeamGoal) {
+      activeTeamGoals.set(parsedTeamGoal.base, { raw: p, count: parsedTeamGoal.count });
     }
   }
 
   const handleCornerToggle = (base: CornerPronosticBase) => {
     const wasActive = activeCorners.has(base);
     onToggleCornerBase(base);
-    setCornerWarning(null);
+    setCountWarning(null);
     if (!wasActive) {
       setTimeout(() => {
         cornerInputRefs.current[base]?.focus();
+      }, 40);
+    }
+  };
+
+  const handleTeamGoalToggle = (base: TeamGoalPronosticBase) => {
+    const wasActive = activeTeamGoals.has(base);
+    onToggleTeamGoalBase(base);
+    setCountWarning(null);
+    if (!wasActive) {
+      setTimeout(() => {
+        teamGoalInputRefs.current[base]?.focus();
       }, 40);
     }
   };
@@ -75,14 +104,22 @@ export const PronoPickerModal: React.FC<PronoPickerModalProps> = ({
     for (const prono of selectedPronos) {
       if (isPendingCornerProno(prono)) {
         const base = prono as CornerPronosticBase;
-        setCornerWarning(`Veuillez saisir le nombre de corners pour « ${base} ».`);
+        setCountWarning(`Veuillez saisir le nombre de corners pour « ${base} ».`);
         setTimeout(() => {
           cornerInputRefs.current[base]?.focus();
         }, 30);
         return;
       }
+      if (isPendingTeamGoalProno(prono)) {
+        const base = prono as TeamGoalPronosticBase;
+        setCountWarning(`Veuillez saisir le nombre de buts pour « ${base} ».`);
+        setTimeout(() => {
+          teamGoalInputRefs.current[base]?.focus();
+        }, 30);
+        return;
+      }
     }
-    setCornerWarning(null);
+    setCountWarning(null);
     onClose();
   };
 
@@ -169,6 +206,27 @@ export const PronoPickerModal: React.FC<PronoPickerModalProps> = ({
                       );
                     }
 
+                    if (group.isTeamGoalsGroup) {
+                      const base = option.value as TeamGoalPronosticBase;
+                      const active = activeTeamGoals.has(base);
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          onClick={() => handleTeamGoalToggle(base)}
+                          aria-pressed={active}
+                          className={`min-h-[44px] px-2.5 sm:px-3 py-2 rounded-xl font-mono-tabular text-[11px] sm:text-xs font-semibold transition-all flex items-center justify-between gap-1.5 border active:scale-[0.97] whitespace-nowrap ${
+                            active
+                              ? 'bg-[#14A0FF] text-[#111827] border-[#14A0FF] shadow-sm'
+                              : 'bg-[#F8FAFC] dark:bg-[#1E293B] text-[#0F172A] dark:text-[#F8FAFC] border-[#CBD5E1] dark:border-[#334155] hover:border-[#94A3B8]'
+                          }`}
+                        >
+                          <span className="truncate">{option.label}</span>
+                          {active && <Check className="w-3.5 h-3.5 shrink-0 stroke-[2.5]" />}
+                        </button>
+                      );
+                    }
+
                     const active = selectedSet.has(option.value);
                     return (
                       <button
@@ -188,6 +246,54 @@ export const PronoPickerModal: React.FC<PronoPickerModalProps> = ({
                     );
                   })}
                 </div>
+
+                {/* Numeric Input(s) for active Team Goals pronostics */}
+                {group.isTeamGoalsGroup && activeTeamGoals.size > 0 && (
+                  <div className="mt-3 space-y-2 rounded-xl border border-[#E2E8F0] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#1A2234] p-3">
+                    <p className="text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
+                      Nombre total de buts à saisir :
+                    </p>
+                    {TEAM_GOAL_PRONOSTICS.filter((b) => activeTeamGoals.has(b)).map((base) => {
+                      const entry = activeTeamGoals.get(base)!;
+                      const preview = formatTeamGoalProno(base, entry.count);
+                      return (
+                        <div
+                          key={base}
+                          className="flex items-center justify-between gap-3"
+                        >
+                          <label
+                            htmlFor={`team-goal-input-${base}`}
+                            className="text-xs font-medium text-[#475569] dark:text-[#94A3B8] truncate"
+                          >
+                            {base}
+                            {entry.count && (
+                              <span className="ml-2 font-mono-tabular text-[#0284C7] dark:text-[#14A0FF] font-semibold">
+                                → {preview}
+                              </span>
+                            )}
+                          </label>
+                          <input
+                            id={`team-goal-input-${base}`}
+                            ref={(el) => {
+                              teamGoalInputRefs.current[base] = el;
+                            }}
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            step="any"
+                            value={entry.count}
+                            onChange={(e) => {
+                              setCountWarning(null);
+                              onUpdateTeamGoalCount(base, e.target.value);
+                            }}
+                            placeholder="Nb"
+                            className="w-24 min-h-[40px] rounded-lg border border-[#CBD5E1] dark:border-[#334155] bg-white dark:bg-[#111827] px-3 py-1.5 text-center font-mono-tabular text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC] placeholder-[#64748B]/70 dark:placeholder-[#94A3B8]/60 focus:outline-none focus:border-[#14A0FF]"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {/* Numeric Input(s) for active Corner pronostics */}
                 {group.isCornerGroup && activeCorners.size > 0 && (
@@ -225,7 +331,7 @@ export const PronoPickerModal: React.FC<PronoPickerModalProps> = ({
                             step="any"
                             value={entry.count}
                             onChange={(e) => {
-                              setCornerWarning(null);
+                              setCountWarning(null);
                               onUpdateCornerCount(base, e.target.value);
                             }}
                             placeholder="Nb"
@@ -240,13 +346,13 @@ export const PronoPickerModal: React.FC<PronoPickerModalProps> = ({
             );
           })}
 
-          {cornerWarning && (
+          {countWarning && (
             <div
               role="alert"
               className="rounded-xl border border-[#F59E0B] dark:border-[#FBBF24]/50 bg-[#FFFBEB] dark:bg-[#1A2234] px-3.5 py-2.5 flex items-center gap-2 text-xs text-[#B45309] dark:text-[#FBBF24]"
             >
               <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{cornerWarning}</span>
+              <span>{countWarning}</span>
             </div>
           )}
         </div>
@@ -256,7 +362,7 @@ export const PronoPickerModal: React.FC<PronoPickerModalProps> = ({
           <button
             type="button"
             onClick={() => {
-              setCornerWarning(null);
+              setCountWarning(null);
               onClearPronos();
             }}
             disabled={selectedPronos.length === 0}
