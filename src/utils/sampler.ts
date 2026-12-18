@@ -10,7 +10,15 @@ export const CORNER_PRONOSTICS = [
   'N Global Corners MT',
 ] as const;
 
+export const TEAM_GOAL_PRONOSTICS = [
+  'Total but 1 MT',
+  'Total but 2 MT',
+  'Total but 1',
+  'Total but 2',
+] as const;
+
 export type CornerPronosticBase = (typeof CORNER_PRONOSTICS)[number];
+export type TeamGoalPronosticBase = (typeof TEAM_GOAL_PRONOSTICS)[number];
 export type Pronostic = string;
 
 export interface PronoOption {
@@ -22,6 +30,7 @@ export interface PronoGroup {
   label: string;
   items: readonly PronoOption[];
   isCornerGroup?: boolean;
+  isTeamGoalsGroup?: boolean;
   columns?: 2 | 3 | 5;
 }
 
@@ -49,6 +58,15 @@ export const PRONO_GROUPS: readonly PronoGroup[] = [
     ],
   },
   {
+    label: 'Double chance',
+    columns: 3,
+    items: [
+      { label: '1X', value: '1X' },
+      { label: 'X2', value: 'X2' },
+      { label: '12', value: '12' },
+    ],
+  },
+  {
     label: 'Total de buts',
     columns: 3,
     items: [
@@ -70,6 +88,37 @@ export const PRONO_GROUPS: readonly PronoGroup[] = [
       { label: '-0.5', value: '-0.5 MT' },
       { label: '-1.5', value: '-1.5 MT' },
       { label: '-2.5', value: '-2.5 MT' },
+    ],
+  },
+  {
+    label: 'But PLUS',
+    columns: 2,
+    items: [
+      { label: '(1) PLUS', value: '(1) PLUS' },
+      { label: '(2) PLUS', value: '(2) PLUS' },
+      { label: '(3) PLUS', value: '(3) PLUS' },
+      { label: '(4) PLUS', value: '(4) PLUS' },
+    ],
+  },
+  {
+    label: 'But PLUS MT',
+    columns: 2,
+    items: [
+      { label: '(1) PLUS', value: '(1) PLUS MT' },
+      { label: '(2) PLUS', value: '(2) PLUS MT' },
+      { label: '(3) PLUS', value: '(3) PLUS MT' },
+      { label: '(4) PLUS', value: '(4) PLUS MT' },
+    ],
+  },
+  {
+    label: 'Total but Équipes',
+    columns: 2,
+    isTeamGoalsGroup: true,
+    items: [
+      { label: 'Total but 1 MT', value: 'Total but 1 MT' },
+      { label: 'Total but 2 MT', value: 'Total but 2 MT' },
+      { label: 'Total but 1', value: 'Total but 1' },
+      { label: 'Total but 2', value: 'Total but 2' },
     ],
   },
   {
@@ -146,6 +195,36 @@ export function isPendingCornerProno(value: string): boolean {
   return isCornerBase(value);
 }
 
+export function isTeamGoalBase(value: string): value is TeamGoalPronosticBase {
+  return (TEAM_GOAL_PRONOSTICS as readonly string[]).includes(value);
+}
+
+export function formatTeamGoalProno(base: TeamGoalPronosticBase, rawCount: string): string {
+  const cleaned = rawCount.trim().replace(/,/g, '.');
+  if (!cleaned) return base;
+  return `${base} : ${cleaned}`;
+}
+
+export function parseTeamGoalProno(
+  value: string
+): { base: TeamGoalPronosticBase; count: string } | null {
+  if (isTeamGoalBase(value)) {
+    return { base: value, count: '' };
+  }
+  const match = value.match(
+    /^(Total but (?:1|2)(?:\s+MT)?)\s*:\s*(\d+(?:[.,]\d+)?)$/
+  );
+  if (!match) return null;
+  if (isTeamGoalBase(match[1])) {
+    return { base: match[1], count: match[2] };
+  }
+  return null;
+}
+
+export function isPendingTeamGoalProno(value: string): boolean {
+  return isTeamGoalBase(value);
+}
+
 export interface MatchRow {
   id: string;
   match: string;
@@ -201,6 +280,7 @@ export function buildUniqueMatchPool(rows: MatchRow[]): {
   missingPronoMatches: { rowId: string; matchName: string }[];
   missingMatchNameRows: { rowId: string; rowIndex: number }[];
   missingCornerCountMatches: { rowId: string; matchName: string }[];
+  missingTeamGoalCountMatches: { rowId: string; matchName: string }[];
   incompleteRowsCount: number;
 } {
   const map = new Map<string, UniqueMatch>();
@@ -208,6 +288,7 @@ export function buildUniqueMatchPool(rows: MatchRow[]): {
   const missingPronoMatches: { rowId: string; matchName: string }[] = [];
   const missingMatchNameRows: { rowId: string; rowIndex: number }[] = [];
   const missingCornerCountMatches: { rowId: string; matchName: string }[] = [];
+  const missingTeamGoalCountMatches: { rowId: string; matchName: string }[] = [];
   let incompleteRowsCount = 0;
 
   rows.forEach((row, idx) => {
@@ -228,15 +309,21 @@ export function buildUniqueMatchPool(rows: MatchRow[]): {
       return;
     }
 
-    const readyPronos = row.pronos.filter((p) => !isPendingCornerProno(p));
+    const readyPronos = row.pronos.filter(
+      (p) => !isPendingCornerProno(p) && !isPendingTeamGoalProno(p)
+    );
     const hasPendingCorner = row.pronos.some((p) => isPendingCornerProno(p));
+    const hasPendingTeamGoal = row.pronos.some((p) => isPendingTeamGoalProno(p));
 
     if (hasPendingCorner) {
       missingCornerCountMatches.push({ rowId: row.id, matchName: trimmed });
-      if (readyPronos.length === 0) {
-        incompleteRowsCount += 1;
-        return;
-      }
+    }
+    if (hasPendingTeamGoal) {
+      missingTeamGoalCountMatches.push({ rowId: row.id, matchName: trimmed });
+    }
+    if ((hasPendingCorner || hasPendingTeamGoal) && readyPronos.length === 0) {
+      incompleteRowsCount += 1;
+      return;
     }
 
     const key = normalizeMatchName(trimmed);
@@ -265,6 +352,7 @@ export function buildUniqueMatchPool(rows: MatchRow[]): {
     missingPronoMatches,
     missingMatchNameRows,
     missingCornerCountMatches,
+    missingTeamGoalCountMatches,
     incompleteRowsCount,
   };
 }
