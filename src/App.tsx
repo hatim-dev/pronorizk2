@@ -12,6 +12,7 @@ import {
   createInitialDrawHistory,
   DrawHistoryState,
   formatCornerProno,
+  formatTeamGoalProno,
   generateSmartSample,
   INITIAL_ROW_COUNT,
   MAX_MATCH_LENGTH,
@@ -19,9 +20,11 @@ import {
   normalizeMatchName,
   normalizePronosticDecimal,
   parseCornerProno,
+  parseTeamGoalProno,
   Pronostic,
   SampleItem,
   SavedPool,
+  TeamGoalPronosticBase,
 } from './utils/sampler';
 
 const STORAGE_KEY = 'pronopick_rows_v1';
@@ -176,6 +179,7 @@ export default function App() {
     missingPronoMatches,
     missingMatchNameRows,
     missingCornerCountMatches,
+    missingTeamGoalCountMatches,
     incompleteRowsCount,
   } = useMemo(() => buildUniqueMatchPool(rows), [rows]);
 
@@ -297,6 +301,50 @@ export default function App() {
       prev.map((row) => {
         if (row.id !== id) return row;
         const idx = row.pronos.findIndex((p) => parseCornerProno(p)?.base === base);
+        if (idx === -1) {
+          return { ...row, pronos: [...row.pronos, formatted] };
+        }
+        const nextPronos = [...row.pronos];
+        nextPronos[idx] = formatted;
+        return { ...row, pronos: nextPronos };
+      })
+    );
+    if (validationError) setValidationError(null);
+  };
+
+  const handleToggleTeamGoalBase = (id: string, base: TeamGoalPronosticBase) => {
+    setRows((prev) =>
+      prev.map((row) => {
+        if (row.id !== id) return row;
+        const existingIndex = row.pronos.findIndex((p) => {
+          const parsed = parseTeamGoalProno(p);
+          return parsed?.base === base;
+        });
+        if (existingIndex >= 0) {
+          return {
+            ...row,
+            pronos: row.pronos.filter((_, idx) => idx !== existingIndex),
+          };
+        }
+        return {
+          ...row,
+          pronos: [...row.pronos, base],
+        };
+      })
+    );
+    if (validationError) setValidationError(null);
+  };
+
+  const handleUpdateTeamGoalCount = (
+    id: string,
+    base: TeamGoalPronosticBase,
+    count: string
+  ) => {
+    const formatted = formatTeamGoalProno(base, count);
+    setRows((prev) =>
+      prev.map((row) => {
+        if (row.id !== id) return row;
+        const idx = row.pronos.findIndex((p) => parseTeamGoalProno(p)?.base === base);
         if (idx === -1) {
           return { ...row, pronos: [...row.pronos, formatted] };
         }
@@ -437,6 +485,19 @@ export default function App() {
       );
       document
         .getElementById(`match-row-${missingCornerCountMatches[0].rowId}`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return false;
+    }
+
+    if (missingTeamGoalCountMatches.length > 0) {
+      const names = missingTeamGoalCountMatches
+        .map((m) => `« ${m.matchName} »`)
+        .join(', ');
+      setValidationError(
+        `Veuillez saisir le nombre de buts pour : ${names}.`
+      );
+      document
+        .getElementById(`match-row-${missingTeamGoalCountMatches[0].rowId}`)
         ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return false;
     }
@@ -834,6 +895,16 @@ export default function App() {
         onUpdateCornerCount={(base, count) => {
           if (activePickerRow) {
             handleUpdateCornerCount(activePickerRow.id, base, count);
+          }
+        }}
+        onToggleTeamGoalBase={(base) => {
+          if (activePickerRow) {
+            handleToggleTeamGoalBase(activePickerRow.id, base);
+          }
+        }}
+        onUpdateTeamGoalCount={(base, count) => {
+          if (activePickerRow) {
+            handleUpdateTeamGoalCount(activePickerRow.id, base, count);
           }
         }}
         onClearPronos={() => {
