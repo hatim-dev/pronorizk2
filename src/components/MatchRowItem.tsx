@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { AlertTriangle, ChevronDown, Trash2, X } from 'lucide-react';
 import {
   isPendingCornerProno,
+  isPendingTeamGoalProno,
   MAX_MATCH_LENGTH,
   MatchRow,
   Pronostic,
@@ -43,6 +44,7 @@ export const MatchRowItem: React.FC<MatchRowItemProps> = ({
     (touchedInput || forceAlertMissingProno);
 
   const hasPendingCorner = row.pronos.some((p) => isPendingCornerProno(p));
+  const hasPendingTeamGoal = row.pronos.some((p) => isPendingTeamGoalProno(p));
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const rawValue = e.target.value.slice(0, MAX_MATCH_LENGTH);
@@ -74,7 +76,7 @@ export const MatchRowItem: React.FC<MatchRowItemProps> = ({
     <div
       id={`match-row-${row.id}`}
       className={`rounded-2xl border bg-white dark:bg-[#1A2234] p-3.5 sm:p-4 transition-colors focus-within:border-[#14A0FF] shadow-xs dark:shadow-none ${
-        isMissingProno || hasPendingCorner
+        isMissingProno || hasPendingCorner || hasPendingTeamGoal
           ? 'border-[#F59E0B] dark:border-[#FBBF24]/70'
           : 'border-[#E2E8F0] dark:border-[#334155]'
       }`}
@@ -174,28 +176,32 @@ export const MatchRowItem: React.FC<MatchRowItemProps> = ({
         <div className="mt-2.5 pl-8 flex flex-wrap items-center gap-1.5">
           {row.pronos.map((prono) => {
             const pendingCorner = isPendingCornerProno(prono);
+            const pendingTeamGoal = isPendingTeamGoalProno(prono);
+            const pendingCount = pendingCorner || pendingTeamGoal;
             return (
               <button
                 key={prono}
                 type="button"
                 onClick={() =>
-                  pendingCorner
+                  pendingCount
                     ? onOpenPronoPicker(row.id)
                     : onRemoveProno(row.id, prono)
                 }
                 title={
                   pendingCorner
                     ? `Ajouter le nombre de corners pour ${prono}`
+                    : pendingTeamGoal
+                    ? `Ajouter le nombre de buts pour ${prono}`
                     : `Retirer ${prono}`
                 }
                 className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-mono-tabular text-xs font-semibold transition-colors min-h-[30px] ${
-                  pendingCorner
+                  pendingCount
                     ? 'border-[#F59E0B] dark:border-[#FBBF24] bg-[#FFFBEB] dark:bg-[#FBBF24]/10 text-[#B45309] dark:text-[#FBBF24]'
                     : 'border-[#CBD5E1] dark:border-[#334155] bg-[#F1F5F9] dark:bg-[#111827] text-[#0F172A] dark:text-[#F8FAFC] hover:border-[#14A0FF] hover:text-[#0284C7] dark:hover:text-[#14A0FF]'
                 }`}
               >
-                <span>{pendingCorner ? `${prono} (nb requis)` : prono}</span>
-                {!pendingCorner && (
+                <span>{pendingCount ? `${prono} (nb requis)` : prono}</span>
+                {!pendingCount && (
                   <X className="w-3 h-3 text-[#64748B] dark:text-[#94A3B8]" aria-hidden="true" />
                 )}
               </button>
@@ -243,6 +249,31 @@ export const MatchRowItem: React.FC<MatchRowItemProps> = ({
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>
               Indiquez le nombre de corners pour «{' '}
+              <strong className="font-semibold">
+                {trimmedMatch || `Ligne ${index + 1}`}
+              </strong>{' '}
+              »
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenPronoPicker(row.id)}
+            className="text-xs font-bold underline underline-offset-2 hover:text-[#0F172A] dark:hover:text-[#F8FAFC] transition-colors whitespace-nowrap"
+          >
+            Saisir le nombre
+          </button>
+        </div>
+      )}
+      {/* Pending Team Goals Count Alert */}
+      {hasPendingTeamGoal && (
+        <div
+          role="alert"
+          className="mt-2 pl-8 flex flex-wrap items-center justify-between gap-2 text-xs text-[#B45309] dark:text-[#FBBF24]"
+        >
+          <div className="flex items-center gap-1.5">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              Indiquez le nombre de buts pour «{' '}
               <strong className="font-semibold">
                 {trimmedMatch || `Ligne ${index + 1}`}
               </strong>{' '}
